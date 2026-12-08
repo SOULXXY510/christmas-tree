@@ -123,7 +123,7 @@ let pinchLatch = false, lastShapeAt = 0;
 
 const ripples = [];
 
-let spriteWarm, spriteIce, spriteGold;
+let spriteWarm, spriteIce, spriteGold, spriteDot;
 
 function makeSprite(rgb) {
   const s = 64, c = document.createElement('canvas');
@@ -410,7 +410,7 @@ function showBless(i) {
     for (const q of bless.pool) { if (q[1] < mny) mny = q[1]; if (q[1] > mxy) mxy = q[1]; }
     hh = Math.max(0.2, mxy - mny);
   }
-  bless.offsetY = -(0.40 + hh / 2);
+  bless.offsetY = -(0.46 + hh / 2);
   bless.on = true;
   photoShow.sel = i;
   photoShow.selT = 0;
@@ -471,7 +471,7 @@ function stopPhotos() {
 
 function drawPhotos(dt) {
   photoShow.t += dt;
-  sizeMul += ((bless.on ? 0.34 : 1) - sizeMul) * Math.min(1, dt * 5);
+  sizeMul += ((bless.on ? 0.46 : 1) - sizeMul) * Math.min(1, dt * 5);
   const selTarget = photoShow.sel >= 0 ? 1 : 0;
   photoShow.selT += (selTarget - photoShow.selT) * Math.min(1, dt * 5);
   if (!dragging && photoShow.sel < 0) { yaw += dt * 0.22; }
@@ -578,6 +578,19 @@ function nextShape() {
 /* ---------------- 初始化 ---------------- */
 function init() {
   spriteWarm = makeSprite('255,247,232');
+  (function () {
+    const c = document.createElement('canvas');
+    c.width = 48; c.height = 48;
+    const g2 = c.getContext('2d');
+    const rg = g2.createRadialGradient(24, 24, 0, 24, 24, 24);
+    rg.addColorStop(0, 'rgba(255,252,244,1)');
+    rg.addColorStop(0.42, 'rgba(255,246,225,0.92)');
+    rg.addColorStop(0.62, 'rgba(255,236,200,0.30)');
+    rg.addColorStop(1, 'rgba(255,230,190,0)');
+    g2.fillStyle = rg;
+    g2.fillRect(0, 0, 48, 48);
+    spriteDot = c;
+  })();
   spriteIce = makeSprite('168,210,255');
   spriteGold = makeSprite('255,214,140');
 
@@ -939,8 +952,8 @@ function draw(now) {
     const alpha = Math.min(1, (0.14 + 0.86 * Math.pow(Math.min(1, k2 / 1.6), 1.5)) * tw);
     const size = s.size * k2 * 7.2 * sizeMul;
 
-    const sprite = s.kind === 0 ? spriteWarm : (s.kind === 1 ? spriteIce : spriteGold);
-    ctx.globalAlpha = alpha * (bless.on ? 0.95 : 0.72);
+    const sprite = bless.on ? spriteDot : (s.kind === 0 ? spriteWarm : (s.kind === 1 ? spriteIce : spriteGold));
+    ctx.globalAlpha = alpha * (bless.on ? 1 : 0.72);
     ctx.drawImage(sprite, sx - size, sy - size, size * 2, size * 2);
   }
 
