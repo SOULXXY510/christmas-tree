@@ -70,6 +70,7 @@
 
 <div class="chips">
   <button class="chip" id="btnShape">形态</button>
+  <button class="chip" id="btnPhotos">合影</button>
   <button class="chip" id="btnHand">手势开启</button>
 </div>
 
@@ -115,6 +116,7 @@ let autoSpin = true;
 
 // 手部状态
 let hand = { active: false, x: 0.5, y: 0.5, spread: 1, pinch: false, seen: 0 };
+let handYawTarget = 0, handPitchTarget = 0, lastHandAt = 0;
 let smooth = { x: 0.5, y: 0.5, spread: 1 };
 let pinchLatch = false, lastShapeAt = 0;
 
@@ -202,9 +204,185 @@ function buildShape(name, i, out, o) {
 }
 
 function setShape(name, instant) {
-  if (!instant) { from.set(pts); }
+  if (!instant) { from.set(pts); burstImpulse(); }
   for (let i = 0; i < COUNT; i++) buildShape(name, i, targets, i * 3);
   if (instant) { pts.set(targets); morph = 1; } else { morph = 0; }
+}
+
+
+/* ---------------- 形变爆开 ---------------- */
+const bd = new Float32Array(COUNT * 3);
+const ba = new Float32Array(COUNT);
+function burstImpulse() {
+  for (let i = 0; i < COUNT; i++) {
+    const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2;
+    const s = Math.sqrt(Math.max(0, 1 - u * u));
+    bd[i * 3] = Math.cos(th) * s;
+    bd[i * 3 + 1] = u;
+    bd[i * 3 + 2] = Math.sin(th) * s;
+    ba[i] = 0.18 + Math.random() * 0.22;
+  }
+}
+
+/* ---------------- 结尾：照片弹出来 ---------------- */
+/* 想换成真人照片：把图片放进 repo 的 photos/ 目录，然后在这里写文件名即可 */
+const PHOTOS = [
+  // { src: 'photos/01.jpg', cap: '和阿黄' },
+];
+const photoShow = { on: false, t: 0, imgs: [], slots: [] };
+
+const PLACEHOLDER_LINES = ['和你们一起', '2026 的冬天', '圣诞快乐', '下次还来', '谢谢你们', '明年见'];
+
+function makePlaceholder(i) {
+  const c = document.createElement('canvas');
+  c.width = 420; c.height = 420;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 420, 420);
+  const palettes = [
+    ['#22335a', '#3d5b8f'], ['#4a3550', '#7d5a86'], ['#1f3f3f', '#3f6f66'],
+    ['#5a3a2a', '#8d6247'], ['#2b2f4a', '#4c5480'], ['#3a2b3f', '#6b4f74']
+  ];
+  const p = palettes[i % palettes.length];
+  grd.addColorStop(0, p[0]); grd.addColorStop(1, p[1]);
+  g.fillStyle = grd; g.fillRect(0, 0, 420, 420);
+  g.fillStyle = 'rgba(255,255,255,.08)';
+  for (let k = 0; k < 40; k++) {
+    g.beginPath();
+    g.arc(Math.random() * 420, Math.random() * 420, Math.random() * 2.4, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = 'rgba(255,255,255,.92)';
+  g.font = '600 34px Georgia, serif';
+  g.textAlign = 'center';
+  g.fillText('照片 ' + (i + 1 < 10 ? '0' : '') + (i + 1), 210, 205);
+  g.fillStyle = 'rgba(255,255,255,.55)';
+  g.font = '400 22px -apple-system, "PingFang SC", sans-serif';
+  g.fillText(PLACEHOLDER_LINES[i % PLACEHOLDER_LINES.length], 210, 250);
+  return c;
+}
+
+function buildSlots(n) {
+  const cols = n >= 5 ? 3 : (n >= 3 ? 2 : 1);
+  const rows = Math.ceil(n / cols);
+  const slots = [];
+  for (let i = 0; i < n; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    slots.push({
+      col: col - (cols - 1) / 2,
+      row: row - (rows - 1) / 2,
+      rot: (col - (cols - 1) / 2) * 0.085 + (Math.random() - 0.5) * 0.04,
+      seed: Math.random() * 6.28
+    });
+  }
+  return slots;
+}
+
+function startPhotos() {
+  if (photoShow.on) { stopPhotos(); return; }
+  photoShow.on = true;
+  photoShow.t = 0;
+  const n = Math.max(PHOTOS.length, 6);
+  photoShow.slots = buildSlots(n);
+  photoShow.imgs = [];
+  for (let i = 0; i < n; i++) {
+    if (PHOTOS[i] && PHOTOS[i].src) {
+      const im = new Image();
+      im.src = PHOTOS[i].src;
+      photoShow.imgs.push(im);
+    } else {
+      photoShow.imgs.push(makePlaceholder(i));
+    }
+  }
+  setShape('sphere', false);
+  document.getElementById('btnPhotos').classList.add('on');
+  toast('合影留念');
+}
+
+function stopPhotos() {
+  photoShow.on = false;
+  photoShow.t = 0;
+  document.getElementById('btnPhotos').classList.remove('on');
+}
+
+function drawPolaroid(img, x, y, w, h, rot, alpha, cap) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.globalAlpha = alpha;
+  ctx.shadowColor = 'rgba(0,0,0,.55)';
+  ctx.shadowBlur = 26;
+  ctx.shadowOffsetY = 10;
+  const pad = w * 0.055;
+  const capH = h * 0.16;
+  ctx.fillStyle = '#f7f4ee';
+  const r = w * 0.035;
+  ctx.beginPath();
+  ctx.moveTo(-w / 2 + r, -h / 2);
+  ctx.arcTo(w / 2, -h / 2, w / 2, h / 2, r);
+  ctx.arcTo(w / 2, h / 2, -w / 2, h / 2, r);
+  ctx.arcTo(-w / 2, h / 2, -w / 2, -h / 2, r);
+  ctx.arcTo(-w / 2, -h / 2, w / 2, -h / 2, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+
+  const iw = w - pad * 2, ih = h - pad * 2 - capH;
+  const ix = -w / 2 + pad, iy = -h / 2 + pad;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ix, iy, iw, ih);
+  ctx.clip();
+  if (img && img.width) {
+    const s = Math.max(iw / img.width, ih / img.height);
+    const dw = img.width * s, dh = img.height * s;
+    ctx.drawImage(img, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
+  } else {
+    ctx.fillStyle = '#cfd8e6';
+    ctx.fillRect(ix, iy, iw, ih);
+  }
+  ctx.restore();
+
+  if (cap) {
+    ctx.fillStyle = '#3b4453';
+    ctx.font = '400 ' + Math.round(capH * 0.42) + 'px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cap, 0, h / 2 - capH * 0.55);
+  }
+  ctx.restore();
+}
+
+function drawPhotos(dt) {
+  photoShow.t += dt;
+  const t = photoShow.t;
+  const n = photoShow.slots.length;
+  const cols = n >= 5 ? 3 : (n >= 3 ? 2 : 1);
+  const rows = Math.ceil(n / cols);
+  const m = Math.min(W, H);
+  const cardW = Math.min(m * (cols === 3 ? 0.25 : 0.32), W * 0.34);
+  const cardH = cardW * 1.2;
+  const gapX = cardW * 1.14;
+  const gapY = cardH * 1.06;
+  const baseY = H * 0.405;
+
+  for (let i = 0; i < n; i++) {
+    const sl = photoShow.slots[i];
+    const local = Math.min(1, Math.max(0, (t - i * 0.22) / 0.75));
+    if (local <= 0) continue;
+    const c1 = 1.70158, c3 = c1 + 1;
+    const e = 1 + c3 * Math.pow(local - 1, 3) + c1 * Math.pow(local - 1, 2);
+    const floatY = Math.sin(t * 0.9 + sl.seed) * 6;
+    const floatR = Math.sin(t * 0.7 + sl.seed) * 0.006;
+
+    const cx = W / 2 + sl.col * gapX;
+    const cy = baseY + sl.row * gapY + floatY;
+    const sc = 0.6 + 0.4 * e;
+    const alpha = Math.min(1, local * 1.5);
+
+    drawPolaroid(photoShow.imgs[i], cx, cy, cardW * sc, cardH * sc,
+                 sl.rot + floatR, alpha, (PHOTOS[i] && PHOTOS[i].cap) || '');
+  }
 }
 
 function nextShape() {
@@ -281,53 +459,71 @@ canvas.addEventListener('click', () => {
   const now = performance.now();
   if (now - lastTap < 260) return;
   lastTap = now;
+  if (photoShow.on) { stopPhotos(); return; }
   nextShape();
 });
 
 btnShape.addEventListener('click', (e) => { e.stopPropagation(); nextShape(); });
+const btnPhotos = document.getElementById('btnPhotos');
+btnPhotos.addEventListener('click', (e) => { e.stopPropagation(); startPhotos(); });
 
 /* ---------------- 手势 ---------------- */
 let handLandmarker = null, handStream = null, handRAF = null, lastVideoTime = -1;
 
+let handStatus = 'idle';
+
+function setHint(txt) { hintEl.textContent = txt; }
+
 async function startHand() {
   btnHand.disabled = true;
-  toast('正在请求摄像头…');
+  setHint('正在打开摄像头…');
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-camera-api');
-
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-camera');
     handStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
       audio: false
     });
     video.srcObject = handStream;
     await video.play();
     camWrap.classList.add('on');
 
-    toast('正在加载手部识别模型（约 3 秒）…');
+    setHint('正在加载手部模型…');
     if (!handLandmarker) {
       const vision = await import('./vendor/vision_bundle.mjs');
       const fileset = await vision.FilesetResolver.forVisionTasks('./vendor');
-      handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: './vendor/hand_landmarker.task', delegate: 'GPU' },
+      const opts = (delegate) => ({
+        baseOptions: { modelAssetPath: './vendor/hand_landmarker.task', delegate },
         runningMode: 'VIDEO',
         numHands: 1,
-        minHandDetectionConfidence: 0.5,
-        minTrackingConfidence: 0.5
+        minHandDetectionConfidence: 0.25,
+        minHandPresenceConfidence: 0.25,
+        minTrackingConfidence: 0.25
       });
+      try {
+        handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, opts('GPU'));
+      } catch (e1) {
+        handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, opts('CPU'));
+      }
     }
 
     btnHand.classList.add('on');
-    btnHand.textContent = '手势开启';
-    hintEl.textContent = '左右移动手掌转起来 · 捏合切换形态 · 张开手掌让粒子散开';
+    btnHand.textContent = '手势已开';
+    handStatus = 'searching';
+    setHint('把手举到镜头前 30–50cm，左右移动试试');
     toast('手势已开启');
 
     const detect = () => {
       if (!handLandmarker || !handStream) return;
-      if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
-        lastVideoTime = video.currentTime;
-        let res = null;
-        try { res = handLandmarker.detectForVideo(video, performance.now()); } catch (_) {}
-        applyHand(res);
+      if (video.readyState >= 2 && !video.paused) {
+        try {
+          const res = handLandmarker.detectForVideo(video, performance.now());
+          applyHand(res);
+        } catch (e) {
+          handLandmarker = null;
+          stopHand(true);
+          toast('手部模型出错，已退回拖动模式');
+          return;
+        }
       }
       handRAF = requestAnimationFrame(detect);
     };
@@ -335,9 +531,8 @@ async function startHand() {
     detect();
   } catch (err) {
     stopHand(true);
-    toast(location.protocol === 'file:'
-      ? '本地文件打不开摄像头模块，请用线上版本'
-      : '手势没启动（摄像头或模型加载失败），先用拖动操作');
+    setHint('手势没启动（摄像头或模型加载失败），先用拖动操作');
+    toast(location.protocol === 'file:' ? '本地文件打不开摄像头模块，请用线上版本' : '手势没启动，先用拖动');
   } finally {
     btnHand.disabled = false;
   }
@@ -345,6 +540,7 @@ async function startHand() {
 
 function stopHand(silent) {
   hand.active = false;
+  handStatus = 'idle';
   if (handRAF) cancelAnimationFrame(handRAF);
   handRAF = null;
   handLandmarker = null;
@@ -354,34 +550,60 @@ function stopHand(silent) {
   btnHand.classList.remove('on');
   btnHand.textContent = '手势开启';
   if (!silent) {
-    hintEl.textContent = '拖动旋转 · 点一下换个形状 · 点右上角「手势」用摄像头控制';
+    setHint('拖动旋转 · 点一下换个形状');
     toast('手势已关闭');
   }
 }
 
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+let lastPinchAt = 0;
+let missedSince = 0;
+
 function applyHand(res) {
   const lm = res && res.landmarks && res.landmarks[0];
-  if (!lm) { hand.seen = performance.now(); hand.active = false; return; }
+  const now = performance.now();
 
-  const wrist = lm[0], midMCP = lm[9], thumb = lm[4], index = lm[8], pinky = lm[20];
-
-  const palm = Math.max(0.02, dist2(wrist, midMCP));
-  const pinchRatio = dist2(thumb, index) / palm;
-  const spread = Math.max(0.6, Math.min(1.5, (dist2(index, pinky) / palm) * 0.85));
+  if (!lm) {
+    if (!missedSince) missedSince = now;
+    if (now - missedSince > 500) {
+      hand.active = false;
+      if (handStatus !== 'searching') {
+        handStatus = 'searching';
+        setHint('没看到手 · 把手举到镜头前 30–50cm，光线亮一点');
+      }
+    }
+    return;
+  }
+  missedSince = 0;
 
   hand.active = true;
-  hand.x = 1 - midMCP.x;   // 镜像，手往右移画面往右
-  hand.y = midMCP.y;
-  hand.spread = spread;
-  hand.seen = performance.now();
+  hand.seen = now;
+  if (handStatus !== 'tracking') {
+    handStatus = 'tracking';
+    setHint('手已识别 · 左右移动转 · 捏合换形态 · 张开缩放');
+  }
 
-  const pinching = pinchRatio < 0.55;
-  if (pinching && !pinchLatch) {
+  const wrist = lm[0], midMCP = lm[9], thumb = lm[4], index = lm[8], pinky = lm[20];
+  const palm = Math.max(0.015, dist2(wrist, midMCP));
+
+  // 掌心位置（镜像，手往右画面就往右）
+  hand.x = 1 - (midMCP.x * 0.7 + wrist.x * 0.3);
+  hand.y = midMCP.y * 0.7 + wrist.y * 0.3;
+
+  // 张开度：四指指尖平均到掌心距离 / 掌宽
+  const tips = [lm[8], lm[12], lm[16], lm[20]];
+  let sum = 0;
+  for (const t of tips) sum += dist2(t, wrist);
+  hand.spread = Math.max(0.62, Math.min(1.55, (sum / 4) / palm * 1.15));
+
+  // 捏合：拇指尖与食指尖，用掌宽归一化，阈值放宽
+  const pinchRatio = dist2(thumb, index) / palm;
+  if (pinchRatio < 0.62 && now - lastPinchAt > 900 && !pinchLatch) {
     pinchLatch = true;
-    nextShape();
-  } else if (pinchRatio > 0.8) {
+    lastPinchAt = now;
+    if (photoShow.on) stopPhotos(); else nextShape();
+  } else if (pinchRatio > 0.95) {
     pinchLatch = false;
   }
 }
@@ -400,18 +622,23 @@ function draw(now) {
   lastT = now;
   sec += dt;
 
-  // 手：位置 -> 旋转，张开度 -> 缩放
-  const handFresh = hand.active && (performance.now() - hand.seen < 700);
+  // 手：绝对位置映射 + 平滑（灵敏度可调）
+  const handFresh = hand.active && (performance.now() - hand.seen < 900);
   if (handFresh) {
-    smooth.x += (hand.x - smooth.x) * Math.min(1, dt * 6);
-    smooth.y += (hand.y - smooth.y) * Math.min(1, dt * 6);
-    smooth.spread += (hand.spread - smooth.spread) * Math.min(1, dt * 4);
+    const k = Math.min(1, dt * 14);
+    smooth.x += (hand.x - smooth.x) * k;
+    smooth.y += (hand.y - smooth.y) * k;
+    smooth.spread += (hand.spread - smooth.spread) * Math.min(1, dt * 8);
 
-    yaw += (smooth.x - 0.5) * dt * 4.4;
-    pitch += (smooth.y - 0.5) * dt * 2.4;
+    // 左右 -> 直接给出目标角度，再快速逼近（比累加快得多）
+    handYawTarget = (smooth.x - 0.5) * 3.2;      // ±1.6 rad
+    handPitchTarget = (smooth.y - 0.5) * 1.1;    // ±0.55 rad
+    yaw += (handYawTarget - yaw) * Math.min(1, dt * 6);
+    pitch += (handPitchTarget - pitch) * Math.min(1, dt * 6);
     autoSpin = false;
-  } else if (!hand.active) {
-    autoSpin = true;
+    lastHandAt = performance.now();
+  } else {
+    if (performance.now() - lastHandAt > 1500) autoSpin = true;
   }
 
   if (!dragging && autoSpin) yaw += dt * 0.14;
@@ -480,6 +707,13 @@ function draw(now) {
       z += (dz0 / d0) * wave;
     }
 
+    if (ba[i] > 0.002) {
+      x += bd[i * 3] * ba[i];
+      y += bd[i * 3 + 1] * ba[i];
+      z += bd[i * 3 + 2] * ba[i];
+      ba[i] *= 0.93;
+    }
+
     const x1 = x * cyaw + z * syaw;
     const z1 = -x * syaw + z * cyaw;
     const y2 = y * cpit - z1 * spit;
@@ -530,6 +764,13 @@ function draw(now) {
     ctx.fill();
   }
 
+  // 照片层
+  if (photoShow.on) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    drawPhotos(dt);
+  }
+
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
 
@@ -554,6 +795,13 @@ const initial = qs.get('shape');
 if (initial && SHAPES.indexOf(initial) >= 0) {
   shapeIndex = SHAPES.indexOf(initial);
   setShape(initial, true);
+}
+if (qs.get('photos') === '1') {
+  setTimeout(function () {
+    startPhotos();
+    const pt = parseFloat(qs.get('pt') || '0');
+    if (pt > 0) { photoShow.t = pt; }
+  }, 260);
 }
 </script>
 </body>
