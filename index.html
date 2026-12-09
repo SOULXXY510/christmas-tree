@@ -1124,6 +1124,26 @@ function draw(now) {
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
   const cpit = Math.cos(pitch), spit = Math.sin(pitch);
 
+  // 开场：一颗拖着长尾的流星从左上斜插进来
+  if (INTRO.on && INTRO.t < 1.5) {
+    const p = Math.min(1, INTRO.t / 1.25);
+    const ex = -W * 0.18 + p * (W * 0.68);
+    const ey = -H * 0.10 + p * (H * 0.55);
+    const tails = 46;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < tails; i++) {
+      const k = i / tails;
+      const x = ex - k * W * 0.30;
+      const y = ey - k * H * 0.24;
+      const r = (1 - k) * 2.6 + 0.6;
+      const a = (1 - k) * (1 - p * 0.6);
+      ctx.globalAlpha = a;
+      ctx.drawImage(spriteDot, x - r * 2, y - r * 2, r * 4, r * 4);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
   // 树顶那颗星（只在圣诞树形态、开场结束后出现）
   if (INTRO.ended && SHAPES[shapeIndex] === 'tree' && !bless.on) {
     drawStarCloud(cx, cy, baseScale, cyaw, syaw, cpit, spit, nowT);
