@@ -240,6 +240,7 @@ function buildShape(name, i, out, o) {
     p = [Math.cos(th) * sq * rr, u * rr * 0.75, Math.sin(th) * rr];
   } else if (name === 'santa') {
     if (!santaPool) santaPool = buildSantaPoints();
+    if (!santaSprite) buildSantaSprite();
     const qs = santaPool[i % santaPool.length];
     p = [qs[0] + rand(-0.004, 0.004), qs[1] + rand(-0.004, 0.004), rand(-0.05, 0.05)];
   } else if (name === 'merry') {
@@ -305,25 +306,27 @@ const photoShow = { featured: -1, featT: 0, t: 0, screen: [], pinned: false };
 /* ---------------- 开场 5 幕 ---------------- */
 const INTRO = { on: true, stage: -1, t: 0, slide: 0, slideOn: false, ended: false };
 const INTRO_STEPS = [
-  { name: 'spark', dur: 1.6 },
-  { name: 'santa', dur: 1.7 },
-  { name: 'santa', dur: 1.5, slide: true },
-  { name: 'merry', dur: 2.4 },
-  { name: 'tree', dur: 1.9 },
+  { name: 'spark', dur: 1.2 },
+  { name: 'santa', dur: 1.5 },                 // 雪橇出现，往左走一点
+  { name: 'santa', dur: 2.6, slide: true },    // 散成粒子，从底下长成树
+  { name: 'tree', dur: 2.2 },
 ];
 
-function buildSantaPoints() {
-  const Wc = 700, Hc = 340;
+let santaSprite = null;
+
+function buildSantaSprite() {
+  const Wc = 720, Hc = 360;
   const cv = document.createElement('canvas');
   cv.width = Wc; cv.height = Hc;
   const g = cv.getContext('2d');
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, Wc, Hc);
-  g.fillStyle = '#fff';
-  g.strokeStyle = '#fff';
+  g.strokeStyle = 'rgba(255,250,240,0.95)';
+  g.fillStyle = 'rgba(255,250,240,0.95)';
   g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.shadowColor = 'rgba(255,240,210,0.85)';
+  g.shadowBlur = 10;
 
-  // 雪橇：车体 + 弯滑板
+  // 雪橇车体
   g.beginPath();
   g.moveTo(360, 205);
   g.quadraticCurveTo(392, 150, 520, 148);
@@ -332,51 +335,32 @@ function buildSantaPoints() {
   g.quadraticCurveTo(500, 236, 360, 228);
   g.closePath();
   g.fill();
-  g.lineWidth = 9;
+  // 滑板
+  g.lineWidth = 8;
   g.beginPath();
   g.moveTo(352, 230);
   g.quadraticCurveTo(362, 258, 470, 258);
   g.quadraticCurveTo(600, 258, 640, 214);
   g.stroke();
-
-  // 圣诞老人：身体 + 头 + 帽子 + 帽尖
-  g.beginPath();
-  g.ellipse(520, 160, 42, 34, -0.12, 0, Math.PI * 2);
-  g.fill();
-  g.beginPath();
-  g.arc(560, 128, 21, 0, Math.PI * 2);
-  g.fill();
+  // 圣诞老人
+  g.beginPath(); g.ellipse(520, 160, 42, 34, -0.12, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(560, 128, 21, 0, Math.PI * 2); g.fill();
   g.beginPath();
   g.moveTo(538, 116);
   g.quadraticCurveTo(556, 78, 586, 104);
   g.quadraticCurveTo(596, 112, 604, 104);
   g.quadraticCurveTo(600, 122, 578, 126);
-  g.closePath();
-  g.fill();
-  // 胡子/手臂
-  g.beginPath();
-  g.ellipse(596, 138, 16, 12, 0.3, 0, Math.PI * 2);
-  g.fill();
-
-  // 驯鹿（在左边拉车）
-  g.beginPath();
-  g.ellipse(170, 176, 52, 24, -0.05, 0, Math.PI * 2);
-  g.fill();
-  g.beginPath();
-  g.arc(112, 140, 15, 0, Math.PI * 2);
-  g.fill();
-  g.beginPath();
-  g.moveTo(102, 132);
-  g.lineTo(86, 118);
-  g.lineTo(96, 138);
-  g.closePath();
-  g.fill();
-  g.lineWidth = 5;
+  g.closePath(); g.fill();
+  // 驯鹿
+  g.beginPath(); g.ellipse(170, 176, 52, 24, -0.05, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(112, 140, 15, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(102, 132); g.lineTo(86, 118); g.lineTo(96, 138); g.closePath(); g.fill();
   // 鹿角
+  g.lineWidth = 5;
   g.beginPath();
   g.moveTo(108, 128); g.lineTo(96, 100); g.lineTo(84, 106);
-  g.moveTo(96, 100); g.lineTo(88, 88);
-  g.moveTo(116, 126); g.lineTo(116, 96); g.lineTo(128, 88);
+  g.moveTo(96, 100); g.lineTo(88, 86);
+  g.moveTo(116, 126); g.lineTo(116, 96); g.lineTo(128, 86);
   g.stroke();
   // 腿
   g.lineWidth = 7;
@@ -387,20 +371,85 @@ function buildSantaPoints() {
   g.moveTo(214, 194); g.lineTo(214, 234);
   g.stroke();
   // 牵引绳
-  g.lineWidth = 3.5;
-  g.beginPath();
-  g.moveTo(222, 168); g.lineTo(360, 190);
-  g.stroke();
+  g.lineWidth = 3;
+  g.beginPath(); g.moveTo(222, 168); g.lineTo(360, 190); g.stroke();
 
-  const d = g.getImageData(0, 0, Wc, Hc).data;
-  const step = 2, out = [];
-  const sc = 2.2 / Wc;
-  for (let y = 0; y < Hc; y += step) {
-    for (let x = 0; x < Wc; x += step) {
-      if (d[(y * Wc + x) * 4] > 120) out.push([(x - Wc / 2) * sc, -(y - Hc / 2) * sc * 1.02]);
+  santaSprite = cv;
+}
+
+function buildSantaPoints() {
+  // 直接用参数图形铺点：驯鹿（左） + 牵引绳 + 雪橇 + 圣诞老人（右）
+  const pts = [];
+  const push = (x, y) => pts.push([x, y]);
+  const fillEllipse = (cxx, cyy, rx, ryy, n, rot) => {
+    rot = rot || 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const rr = Math.sqrt(Math.random());
+      const px = Math.cos(a) * rx * rr, py = Math.sin(a) * ryy * rr;
+      push(cxx + px * Math.cos(rot) - py * Math.sin(rot), cyy + px * Math.sin(rot) + py * Math.cos(rot));
     }
+  };
+  const line = (x1, y1, x2, y2, n) => {
+    for (let i = 0; i < n; i++) {
+      const t = Math.random();
+      push(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+    }
+  };
+  const tri = (x1, y1, x2, y2, x3, y3, n) => {
+    for (let i = 0; i < n; i++) {
+      let a = Math.random(), b = Math.random();
+      if (a + b > 1) { a = 1 - a; b = 1 - b; }
+      push(x1 + (x2 - x1) * a + (x3 - x1) * b, y1 + (y2 - y1) * a + (y3 - y1) * b);
+    }
+  };
+
+  const SC = 0.0022;
+  const mapX = (x) => (x - 350) * SC;
+  const mapY = (y) => -(y - 170) * SC;
+
+  // 驯鹿：身体 + 头 + 吻部 + 鹿角 + 四条腿
+  fillEllipse(150, 175, 46, 21, 260, -0.05);      // 身体
+  fillEllipse(96, 138, 14, 13, 80);               // 头
+  fillEllipse(80, 148, 9, 7, 40);                 // 吻部
+  line(92, 126, 74, 100, 26);                     // 左鹿角
+  line(74, 100, 62, 92, 12);
+  line(74, 100, 70, 84, 12);
+  line(104, 126, 104, 98, 26);                    // 右鹿角
+  line(104, 98, 92, 86, 12);
+  line(104, 98, 116, 88, 12);
+  line(128, 190, 122, 232, 22);                   // 前腿
+  line(144, 192, 142, 234, 22);
+  line(176, 192, 172, 234, 22);
+  line(192, 190, 194, 232, 22);
+  // 牵引绳
+  line(196, 168, 300, 186, 40);
+
+  // 雪橇：车体 + 滑板 + 靠背
+  tri(300, 150, 470, 148, 470, 205, 200);
+  tri(300, 150, 470, 205, 300, 205, 120);
+  line(296, 206, 470, 206, 60);                   // 滑板
+  for (let x = 300; x <= 470; x += 6) {
+    push((x - 350) * SC, -(206 - 170) * SC);
+    push((x - 350) * SC, -(206 - 170) * SC + 0.004);
   }
-  return out.length ? out : [[0, 0]];
+  // 圣诞老人：身体 + 头 + 帽子 + 帽尖
+  fillEllipse(400, 160, 30, 26, 150);
+  fillEllipse(430, 126, 15, 15, 70);
+  tri(416, 114, 448, 100, 452, 116, 70);          // 帽子
+  line(448, 100, 462, 92, 14);                    // 帽尖
+  fillEllipse(398, 176, 20, 9, 40, 0.2);          // 胡子
+
+  // 居中、统一缩放、铺满 COUNT
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (const q of pts) { if (q[0] < minX) minX = q[0]; if (q[0] > maxX) maxX = q[0]; if (q[1] < minY) minY = q[1]; if (q[1] > maxY) maxY = q[1]; }
+  const cxm = (minX + maxX) / 2, cym = (minY + maxY) / 2;
+  const out = [];
+  for (let i = 0; i < COUNT; i++) {
+    const q = pts[i % pts.length];
+    out.push([q[0] - cxm + rand(-0.004, 0.004), q[1] - cym + rand(-0.004, 0.004)]);
+  }
+  return out;
 }
 
 function buildMerryPoints() {
@@ -691,6 +740,7 @@ function drawPhotos(dt) {
   const cx = W / 2, cy = H * 0.40;
   const baseScale = Math.min(W, H) * 0.345;
   const fov = 3.2;
+  const santaStage = INTRO.on && !INTRO.ended && INTRO.stage === 1;
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
   const cpit = Math.cos(pitch), spit = Math.sin(pitch);
   // 张开手：把最靠近画面中心的小球慢慢放大，看清上面的照片
@@ -837,7 +887,7 @@ function init() {
 
   for (let i = 0; i < COUNT; i++) {
     buildShape('tree', i, pts, i * 3);
-    delay[i] = Math.random() * 0.5;
+    { const ty = pts[i * 3 + 1]; delay[i] = 0.02 + 0.55 * (1 - (ty + 0.76) / 1.52); }
     const roll = Math.random();
     seeds.push({
       kind: roll > 0.94 ? 2 : (roll > 0.55 ? 1 : 0),
@@ -1132,29 +1182,47 @@ function draw(now) {
   const baseScale = Math.min(W, H) * 0.345 * zoom;
   const fov = 3.2;
 
+  const santaStage = INTRO.on && !INTRO.ended && INTRO.stage >= 1 && INTRO.stage <= 2;
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
   const cpit = Math.cos(pitch), spit = Math.sin(pitch);
 
-  // 雪橇拖尾星尘
+  // 雪橇拖尾星尘（沿直线跟在身后）
   if (INTRO.slideOn) {
     const p = INTRO.slide;
     const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-    const headX = -2.55 + e * 5.10;
-    const headY = Math.sin(p * 26) * 0.045;
+    const hx = -1.55 + e * 1.55;
+    const hy = -0.03 + e * 0.05 + Math.sin(p * 13.0) * 0.022;
     ctx.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 30; k++) {
-      const kk = k / 30;
-      const wx = headX - kk * 1.05;
-      const wy = headY + Math.sin(p * 26 - kk * 3.2) * 0.05 - kk * 0.05;
+    for (let k = 0; k < 26; k++) {
+      const kk = k / 26;
+      const wx = hx - kk * 0.62;
+      const wy = hy + kk * 0.03 + Math.sin((p - kk * 0.05) * 13.0) * 0.022;
       const x1 = wx * cyaw, z1 = -wx * syaw;
       const y2 = wy * cpit - z1 * spit, z2 = wy * spit + z1 * cpit;
       const k2 = fov / Math.max(0.4, fov + z2 * 0.9);
       const sx = cx + x1 * baseScale * k2;
       const sy = cy - y2 * baseScale * k2;
-      const r = (1 - kk) * 3.2 + 0.6;
-      ctx.globalAlpha = Math.pow(1 - kk, 1.4) * 0.85;
+      const r = (1 - kk) * 2.6 + 0.4;
+      ctx.globalAlpha = Math.pow(1 - kk, 1.5) * 0.45;
       ctx.drawImage(spriteDot, sx - r * 2, sy - r * 2, r * 4, r * 4);
     }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 2D 雪橇精灵：出现 → 往左走一点 → 淡出
+  if (INTRO.on && !INTRO.ended && santaSprite && INTRO.stage >= 1 && INTRO.stage <= 2) {
+    const step = INTRO_STEPS[INTRO.stage];
+    const p = step.slide ? INTRO.slide : 0;
+    const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const px = W * (0.47 - 0.17 * e);                       // 往左走
+    const py = H * 0.54 + Math.sin(INTRO.t * 2.6) * H * 0.008;
+    const sc = W / 1440 * 0.80;
+    const dw = 720 * sc, dh = 360 * sc;
+    const fade = INTRO.stage === 2 ? Math.max(0, 1 - p * 1.6) : 1;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.95 * fade;
+    ctx.drawImage(santaSprite, px - dw / 2, py - dh / 2, dw, dh);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -1198,6 +1266,7 @@ function draw(now) {
   ctx.globalCompositeOperation = 'lighter';
 
   for (let i = 0; i < COUNT; i++) {
+    if (santaStage) break;
     const i3 = i * 3, s = seeds[i];
     let x, y, z;
 
@@ -1213,17 +1282,6 @@ function draw(now) {
       x = pts[i3]; y = pts[i3 + 1]; z = pts[i3 + 2];
       x += Math.sin(sec * 0.9 + s.ph) * 0.005;
       y += Math.cos(sec * 1.1 + s.ph * 1.3) * 0.005;
-    }
-    if (INTRO.slideOn) {
-      const p = INTRO.slide;
-      const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-      x += -2.55 + e * 5.10;                       // 从左边飞到右边
-      const bob = Math.sin(p * 14) * 0.035;        // 上下起伏
-      y += bob;
-      const tilt = Math.cos(p * 14) * 0.030;       // 轻微摇摆
-      const nx = x * Math.cos(tilt) - y * Math.sin(tilt);
-      const ny = x * Math.sin(tilt) + y * Math.cos(tilt);
-      x = nx; y = ny;
     }
 
     for (let k = 0; k < ripples.length; k++) {
