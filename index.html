@@ -125,6 +125,7 @@ let autoSpin = true;
 // 手部状态
 let hand = { active: false, x: 0.5, y: 0.5, spread: 1, pinch: false, seen: 0 };
 let handYawTarget = 0, handPitchTarget = 0, lastHandAt = 0;
+let handFresh = false;
 let smooth = { x: 0.5, y: 0.5, spread: 1 };
 let pinchLatch = false, lastShapeAt = 0;
 
@@ -980,7 +981,7 @@ function draw(now) {
   sec += dt;
 
   // 手：绝对位置映射 + 平滑（灵敏度可调）
-  const handFresh = hand.active && (performance.now() - hand.seen < 900);
+  handFresh = hand.active && (performance.now() - hand.seen < 900);
   if (handFresh) {
     const k = Math.min(1, dt * 14);
     smooth.x += (hand.x - smooth.x) * k;
