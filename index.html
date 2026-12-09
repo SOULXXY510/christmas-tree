@@ -69,11 +69,20 @@ body.intro .chips {
   pointer-events: none;
 }
 .stage, .chips { transition: opacity .8s ease; }
+  .bigtext{position:fixed;left:0;right:0;text-align:center;pointer-events:none;
+    font:600 clamp(28px,5vw,64px)/1.35 "Songti SC",Georgia,serif;color:#fff;
+    text-shadow:0 2px 14px rgba(0,0,0,.92),0 0 34px rgba(255,228,180,.5);
+    opacity:0;transition:opacity .6s;letter-spacing:.04em;padding:0 20px;z-index:4}
+  .bigtext.on{opacity:1}
+  .bigtext.mid{top:40%}
+  .bigtext.small{top:auto;bottom:13vh;font-size:clamp(22px,3.4vw,40px)}
 </style>
 </head>
 <body class="intro">
 <script id="__errhook">window.onerror=function(m,s,l,c,e){var d=document.getElementById("__err")||document.createElement("div");d.id="__err";d.style.cssText="position:fixed;left:8px;top:60px;z-index:9999;color:#ff6666;font:13px monospace;background:#000c;padding:8px;max-width:92vw;white-space:pre-wrap";d.textContent="ERR: "+m+" @"+l+":"+c;document.body.appendChild(d);};</script>
 <canvas id="sky"></canvas>
+<div class="bigtext mid" id="bigMerry">Merry Christmas</div>
+<div class="bigtext small" id="bigBless"></div>
 <div class="vignette"></div>
 
 <div class="chips">
@@ -306,8 +315,6 @@ const photoShow = { featured: -1, featT: 0, t: 0, screen: [], pinned: false };
 const INTRO = { on: true, stage: -1, t: 0, slide: 0, slideOn: false, ended: false };
 const INTRO_STEPS = [
   { name: 'spark', dur: 1.6 },
-  { name: 'santa', dur: 1.7 },
-  { name: 'santa', dur: 1.5, slide: true },
   { name: 'merry', dur: 2.4 },
   { name: 'tree', dur: 1.9 },
 ];
@@ -537,7 +544,7 @@ function releaseRandom(forceIndex) {
   const n = PHOTOS.length;
   const i = typeof forceIndex === 'number' ? forceIndex : (Math.random() * n) | 0;
   bless.text = GREETINGS[i % GREETINGS.length];
-  bless.pool = buildBlessPool(bless.text);
+  showBlessText(bless.text);
   let hh = 0.3;
   let mny = 9e9, mxy = -9e9;
   for (const q of bless.pool) { if (q[1] < mny) mny = q[1]; if (q[1] > mxy) mxy = q[1]; }
@@ -547,17 +554,26 @@ function releaseRandom(forceIndex) {
   photoShow.featured = i;
   photoShow.pinned = true;
   photoShow.featT = 0;
-  setShape('bless', false);
   if (typeof addRipple === 'function') {
     addRipple((Math.random() * 2) - 1, (Math.random() * 2) - 1, 1.2);
   }
 }
 
-function hideBless() {
+  var elMerry = document.getElementById('bigMerry');
+  var elBless = document.getElementById('bigBless');
+  function showMerry(on) { if (elMerry) elMerry.classList.toggle('on', !!on); }
+  function showBlessText(txt) {
+    if (!elBless) return;
+    if (txt) { elBless.textContent = txt; elBless.classList.add('on'); }
+    else elBless.classList.remove('on');
+  }
+
+  function hideBless() {
   if (photoShow.featured < 0 && !bless.on) return;
   photoShow.pinned = false;
   bless.on = false;
   bless.offsetY = 0;
+  showBlessText('');
   photoShow.featured = -1;
   setShape(SHAPES[shapeIndex % SHAPES.length], false);
 }
@@ -1099,6 +1115,7 @@ function draw(now) {
       acc += INTRO_STEPS[idx].dur;
     }
     if (idx >= INTRO_STEPS.length) {
+      showMerry(false);
       INTRO.on = false;
       INTRO.ended = true;
       INTRO.slideOn = false;
@@ -1109,7 +1126,8 @@ function draw(now) {
       const st = INTRO_STEPS[idx];
       INTRO.slideOn = !!st.slide;
       INTRO.slide = 0;
-      if (!st.slide) setShape(st.name, window.__fastIntro === true);
+      showMerry(st.name === 'merry');      // 只有 merry 幕显示平面大字
+      if (!st.slide && st.name !== 'merry') setShape(st.name, window.__fastIntro === true);
       else {
         if (window.__fastIntro) setShape(st.name, true);
         burstImpulse();
@@ -1310,6 +1328,10 @@ window.addEventListener('error', (e) => { console.warn('err', e.message); });
 
 try {
   resize();
+  (function () {
+    var m = /[?&]photo=(\d+)/.exec(location.search);
+    if (m) setTimeout(function () { try { releaseRandom(+m[1] % PHOTOS.length); } catch (e) {} }, 1400);
+  })();
   init();
   requestAnimationFrame(draw);
 } catch (err) {
