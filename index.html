@@ -151,32 +151,43 @@ const rand = (a, b) => a + Math.random() * (b - a);
 
 /* ---------------- 形态 ---------------- */
 function shapeTree(i) {
-  const roll = i % 64;
+  const roll = i % 100;
+  const R = 0.86, Hh = 1.52;
 
-  // ① 缠绕的丝带（双股）
-  if (roll < 4) {
-    let t = Math.pow(Math.random(), 0.9);
+  // ① 三股丝带，沿锥面绕下来
+  if (roll < 14) {
+    let t = Math.pow(Math.random(), 0.92);
     if (t > 1) t = 1;
-    const band = (i % 2) * 0.05;
-    const radius = (1 - t) * 0.88 + band;
-    const ang = t * Math.PI * 2 * 3.2 + rand(-0.30, 0.30);
-    return [Math.cos(ang) * radius, (t - 0.5) * 1.40 + rand(-0.015, 0.015), Math.sin(ang) * radius];
+    const lane = i % 3;
+    const ang = t * Math.PI * 2 * 3.0 + lane * (Math.PI * 2 / 3) + rand(-0.07, 0.07);
+    const radius = (1 - t) * R * 1.005;
+    return [Math.cos(ang) * radius, (t - 0.5) * Hh + rand(-0.010, 0.010), Math.sin(ang) * radius];
   }
 
-  // ② 5 层喇叭裙：每层下沿外扩，层与层之间留出能看清的台阶
-  let t = Math.pow(Math.random(), 1.0);
-  if (t >= 1) t = 0.999;
-  const LAYERS = 5;
-  const u = t * LAYERS;
-  const layer = Math.floor(u);
-  const v = u - layer;
-  const Rcone = (1 - t) * 0.82;
-  let radius = Rcone * (0.66 + 0.34 * Math.pow(v, 0.60));
-  if (v > 0.88) radius = Rcone * 1.05;
-  const y = (t - 0.5) * 1.40 + rand(-0.015, 0.015);
-  const aAng = rand(0, Math.PI * 2);
-  const jr = rand(0.95, 1.0);
-  return [Math.cos(aAng) * radius * jr, y, Math.sin(aAng) * radius * jr];
+  // ② 四圈横向彩带
+  if (roll < 20) {
+    const k = 1 + (i % 4);
+    const h = k / 5;
+    const radius = (1 - h) * R;
+    const ang = rand(0, Math.PI * 2);
+    return [Math.cos(ang) * radius, (h - 0.5) * Hh + rand(-0.012, 0.012), Math.sin(ang) * radius];
+  }
+
+  // ③ 母线轮廓，让树形边缘清楚
+  if (roll < 26) {
+    const t = Math.random();
+    const seg = i % 12;
+    const ang = seg * (Math.PI * 2 / 12);
+    const radius = (1 - t) * R;
+    return [Math.cos(ang) * radius, (t - 0.5) * Hh + rand(-0.008, 0.008), Math.sin(ang) * radius];
+  }
+
+  // ④ 主体：平滑锥面（贴近表面）
+  let t = Math.pow(Math.random(), 1.02);
+  if (t > 1) t = 1;
+  const rr = (1 - t) * R * (0.60 + 0.40 * Math.sqrt(Math.random()));
+  const ang2 = rand(0, Math.PI * 2);
+  return [Math.cos(ang2) * rr, (t - 0.5) * Hh + rand(-0.015, 0.015), Math.sin(ang2) * rr];
 }
 
 function shapeFlower() {
@@ -595,7 +606,7 @@ function drawTopStar(cx, cy, baseScale, cyaw, syaw, cpit, spit, t) {
 /* 粒子星星：一颗由粒子构成的五角星 + 环绕的光点 */
 let starCloud = null, starRing = null;
 function buildStarCloud() {
-  const N = 150, R = 0.125;
+  const N = 210, R = 0.155;
   starCloud = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) {
     const th = rand(0, Math.PI * 2);
@@ -612,7 +623,7 @@ function buildStarCloud() {
   starRing = new Float32Array(M * 4);
   for (let i = 0; i < M; i++) {
     const a = (i / M) * Math.PI * 2 + rand(-0.05, 0.05);
-    const rr = 0.205 + rand(-0.015, 0.020);
+    const rr = 0.255 + rand(-0.018, 0.024);
     starRing[i * 4] = Math.cos(a) * rr;
     starRing[i * 4 + 1] = Math.sin(a) * rr * 0.32 + rand(-0.004, 0.004);
     starRing[i * 4 + 2] = Math.sin(a) * rr;
@@ -642,7 +653,7 @@ function drawStarCloud(cx, cy, baseScale, cyaw, syaw, cpit, spit, t) {
         const nz = x * sn2 + z * cs2;
         x = nx; z = nz;
       }
-      const wx = x, wy = 0.88 + y, wz = z;
+      const wx = x, wy = 0.90 + y, wz = z;
       const x1 = wx * cyaw + wz * syaw;
       const z1 = -wx * syaw + wz * cyaw;
       const y2 = wy * cpit - z1 * spit;
@@ -670,6 +681,18 @@ function drawStarCloud(cx, cy, baseScale, cyaw, syaw, cpit, spit, t) {
 function drawPhotos(dt) {
   loadPhotos();
   photoShow.t += dt;
+
+  const shapeName = SHAPES[shapeIndex % SHAPES.length] || 'tree';
+  const inTree = shapeName === 'tree';
+  const inNeb = shapeName === 'sphere';
+  const n = PHOTOS.length;
+  const m = Math.min(W, H);
+  const spots = orbTable();
+  const cx = W / 2, cy = H * 0.40;
+  const baseScale = Math.min(W, H) * 0.345;
+  const fov = 3.2;
+  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+  const cpit = Math.cos(pitch), spit = Math.sin(pitch);
   // 张开手：把最靠近画面中心的小球慢慢放大，看清上面的照片
   let spreadK = 0;
   if (handFresh && !photoShow.pinned) {
@@ -697,20 +720,6 @@ function drawPhotos(dt) {
   const featTarget = photoShow.featured >= 0 ? 1 : 0;
   const featSpeed = photoShow.pinned ? 5 : 2.4;
   photoShow.featT += (featTarget - photoShow.featT) * Math.min(1, dt * featSpeed);
-
-  const shapeName = SHAPES[shapeIndex % SHAPES.length] || 'tree';
-  const inTree = shapeName === 'tree';
-  const inNeb = shapeName === 'sphere';
-  const n = PHOTOS.length;
-  const m = Math.min(W, H);
-  const spots = orbTable();
-
-  const cx = W / 2, cy = H * 0.40;
-  const baseScale = Math.min(W, H) * 0.315;
-  const fov = 3.2;
-  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
-  const cpit = Math.cos(pitch), spit = Math.sin(pitch);
-
 
   photoShow.screen = new Array(n);
 
@@ -767,6 +776,7 @@ function drawPhotos(dt) {
     ctx.closePath();
     ctx.clip();
     const img = photoImgs[i];
+    ctx.filter = 'blur(1.3px)';
     if (img && img.width) {
       const s2 = Math.max((rad * 2) / img.width, (rad * 2) / img.height);
       const dw = img.width * s2, dh = img.height * s2;
@@ -777,9 +787,10 @@ function drawPhotos(dt) {
     }
     // 盖一层暗色：看得出是个特别的小球，但看不清内容
     if (photoShow.featured !== i) {
-      ctx.fillStyle = 'rgba(6,10,20,' + (inNeb ? 0.66 : 0.74) + ')';
+      ctx.fillStyle = 'rgba(8,12,22,' + (inNeb ? 0.58 : 0.66) + ')';
       ctx.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
     }
+    ctx.filter = 'none';
     ctx.restore();
 
     // 边
@@ -1135,8 +1146,8 @@ function draw(now) {
       const k = i / tails;
       const x = ex - k * W * 0.30;
       const y = ey - k * H * 0.24;
-      const r = (1 - k) * 2.6 + 0.6;
-      const a = (1 - k) * (1 - p * 0.6);
+      const r = (1 - k) * 3.6 + 0.8;
+      const a = Math.pow(1 - k, 0.7) * (1 - p * 0.5);
       ctx.globalAlpha = a;
       ctx.drawImage(spriteDot, x - r * 2, y - r * 2, r * 4, r * 4);
     }
