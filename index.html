@@ -635,6 +635,7 @@ function drawPhotos(dt) {
   const spots = orbTable();
 
   const cx = W / 2, cy = H * 0.40;
+  const nowT = performance.now() / 1000;
   const baseScale = Math.min(W, H) * 0.315;
   const fov = 3.2;
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
@@ -1051,6 +1052,11 @@ function draw(now) {
 
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
   const cpit = Math.cos(pitch), spit = Math.sin(pitch);
+
+  // 树顶那颗星（只在圣诞树形态、开场结束后出现）
+  if (INTRO.ended && SHAPES[shapeIndex] === 'tree' && !bless.on) {
+    drawTopStar(cx, cy, baseScale, cyaw, syaw, cpit, spit, nowT);
+  }
 
   // 手的屏幕坐标（用于搅动粒子）
   const handPX = handFresh ? smooth.x * W : -9999;
