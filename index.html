@@ -62,9 +62,16 @@
   .cam.on{opacity:.8}
   .cam video{width:100%;height:100%;object-fit:cover;display:block}
   @media (max-width:520px){ .eyebrow{letter-spacing:.3em;font-size:10px} .stage{bottom:max(5vh,18px)} }
+
+body.intro .stage,
+body.intro .chips {
+  opacity: 0;
+  pointer-events: none;
+}
+.stage, .chips { transition: opacity .8s ease; }
 </style>
 </head>
-<body>
+<body class="intro">
 <script id="__errhook">window.onerror=function(m,s,l,c,e){var d=document.getElementById("__err")||document.createElement("div");d.id="__err";d.style.cssText="position:fixed;left:8px;top:60px;z-index:9999;color:#ff6666;font:13px monospace;background:#000c;padding:8px;max-width:92vw;white-space:pre-wrap";d.textContent="ERR: "+m+" @"+l+":"+c;document.body.appendChild(d);};</script>
 <canvas id="sky"></canvas>
 <div class="vignette"></div>
@@ -98,8 +105,8 @@ const video = document.getElementById('cam');
 let W = 0, H = 0, DPR = 1;
 
 const COUNT = 3400;
-const SHAPES = ['tree', 'flower', 'text', 'sphere'];
-const LABEL = { tree: '圣诞树', flower: '花', text: '文字', sphere: '星云' };
+const SHAPES = ['tree', 'sphere'];
+const LABEL = { tree: '圣诞树', sphere: '星云' };
 let shapeIndex = 0;
 
 let pts = new Float32Array(COUNT * 3);
@@ -143,10 +150,28 @@ const rand = (a, b) => a + Math.random() * (b - a);
 
 /* ---------------- 形态 ---------------- */
 function shapeTree(i) {
+  const roll = i % 64;
+  // ① 树顶的星星，用粒子拼（不再画实心五角星）
+  if (roll < 4) {
+    const k = i % 5;
+    const ang = -Math.PI / 2 + (k * Math.PI * 2) / 5 + rand(-0.05, 0.05);
+    const rr = (k % 2 === 0 ? 0.085 : 0.034) * (0.7 + 0.3 * Math.random());
+    return [Math.cos(ang) * rr, 0.80 + Math.sin(ang) * rr, rand(-0.02, 0.02)];
+  }
+  // ② 缠着树身往下绕的丝带
+  if (roll < 14) {
+    let t = Math.pow(Math.random(), 0.9);
+    if (t > 1) t = 1;
+    const band = (i % 2) * 0.045;            // 丝带宽度
+    const radius = (1 - t) * 0.88 + band;
+    const ang = t * Math.PI * 2 * 3.2 + rand(-0.35, 0.35);
+    return [Math.cos(ang) * radius, (t - 0.5) * 1.56 + rand(-0.015, 0.015), Math.sin(ang) * radius];
+  }
+  // ③ 锥体主体
   let t = Math.pow(Math.random(), 1.05);
   if (t > 1) t = 1;
   const radius = (1 - t) * 0.84;
-  const onSpiral = (i % 10) < 6;              // 六成粒子铺在三条螺旋带上
+  const onSpiral = (i % 10) < 6;
   const lane = i % 3;
   if (onSpiral) {
     const ang = t * Math.PI * 2 * 8.5 + lane * (Math.PI * 2 / 3) + rand(-0.12, 0.12);
@@ -200,6 +225,20 @@ function buildShape(name, i, out, o) {
     if (!textPool) textPool = buildTextPool();
     const q = textPool[i % textPool.length];
     p = [q[0] + rand(-0.004, 0.004), -(q[1] + rand(-0.004, 0.004)), rand(-0.03, 0.03)];
+  } else if (name === 'spark') {
+    // 满天粒子：铺满整屏
+    const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2;
+    const rr = 1.5 + Math.random() * 1.1;
+    const sq = Math.sqrt(Math.max(0, 1 - u * u));
+    p = [Math.cos(th) * sq * rr, u * rr * 0.75, Math.sin(th) * rr];
+  } else if (name === 'santa') {
+    if (!santaPool) santaPool = buildSantaPoints();
+    const qs = santaPool[i % santaPool.length];
+    p = [qs[0] + rand(-0.004, 0.004), qs[1] + rand(-0.004, 0.004), rand(-0.05, 0.05)];
+  } else if (name === 'merry') {
+    if (!merryPool) merryPool = buildMerryPoints();
+    const qm = merryPool[i % merryPool.length];
+    p = [qm[0] + rand(-0.003, 0.003), qm[1] + rand(-0.003, 0.003), rand(-0.03, 0.03)];
   } else if (name === 'bless') {
     if (i % 4 === 0) {
       p = shapeSphere();
@@ -254,7 +293,148 @@ const GREETINGS = [
   '前程似锦',
   '愿你所愿皆成真',
 ];
-const photoShow = { featured: -1, featT: 0, t: 0, screen: [] };
+const photoShow = { featured: -1, featT: 0, t: 0, screen: [], pinned: false };
+
+/* ---------------- 开场 5 幕 ---------------- */
+const INTRO = { on: true, stage: -1, t: 0, slide: 0, slideOn: false, ended: false };
+const INTRO_STEPS = [
+  { name: 'spark', dur: 1.6 },
+  { name: 'santa', dur: 1.7 },
+  { name: 'santa', dur: 1.5, slide: true },
+  { name: 'merry', dur: 2.4 },
+  { name: 'tree', dur: 1.9 },
+];
+
+function buildSantaPoints() {
+  const Wc = 700, Hc = 340;
+  const cv = document.createElement('canvas');
+  cv.width = Wc; cv.height = Hc;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, Wc, Hc);
+  g.fillStyle = '#fff';
+  g.strokeStyle = '#fff';
+  g.lineCap = 'round';
+
+  // 雪橇：车体 + 弯滑板
+  g.beginPath();
+  g.moveTo(360, 205);
+  g.quadraticCurveTo(392, 150, 520, 148);
+  g.quadraticCurveTo(600, 148, 632, 182);
+  g.lineTo(628, 206);
+  g.quadraticCurveTo(500, 236, 360, 228);
+  g.closePath();
+  g.fill();
+  g.lineWidth = 9;
+  g.beginPath();
+  g.moveTo(352, 230);
+  g.quadraticCurveTo(362, 258, 470, 258);
+  g.quadraticCurveTo(600, 258, 640, 214);
+  g.stroke();
+
+  // 圣诞老人：身体 + 头 + 帽子 + 帽尖
+  g.beginPath();
+  g.ellipse(520, 160, 42, 34, -0.12, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.arc(560, 128, 21, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.moveTo(538, 116);
+  g.quadraticCurveTo(556, 78, 586, 104);
+  g.quadraticCurveTo(596, 112, 604, 104);
+  g.quadraticCurveTo(600, 122, 578, 126);
+  g.closePath();
+  g.fill();
+  // 胡子/手臂
+  g.beginPath();
+  g.ellipse(596, 138, 16, 12, 0.3, 0, Math.PI * 2);
+  g.fill();
+
+  // 驯鹿（在左边拉车）
+  g.beginPath();
+  g.ellipse(170, 176, 52, 24, -0.05, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.arc(112, 140, 15, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.moveTo(102, 132);
+  g.lineTo(86, 118);
+  g.lineTo(96, 138);
+  g.closePath();
+  g.fill();
+  g.lineWidth = 5;
+  // 鹿角
+  g.beginPath();
+  g.moveTo(108, 128); g.lineTo(96, 100); g.lineTo(84, 106);
+  g.moveTo(96, 100); g.lineTo(88, 88);
+  g.moveTo(116, 126); g.lineTo(116, 96); g.lineTo(128, 88);
+  g.stroke();
+  // 腿
+  g.lineWidth = 7;
+  g.beginPath();
+  g.moveTo(140, 196); g.lineTo(134, 236);
+  g.moveTo(160, 196); g.lineTo(158, 238);
+  g.moveTo(196, 196); g.lineTo(192, 236);
+  g.moveTo(214, 194); g.lineTo(214, 234);
+  g.stroke();
+  // 牵引绳
+  g.lineWidth = 3.5;
+  g.beginPath();
+  g.moveTo(222, 168); g.lineTo(360, 190);
+  g.stroke();
+
+  const d = g.getImageData(0, 0, Wc, Hc).data;
+  const step = 3, out = [];
+  const sc = 2.5 / Wc;
+  for (let y = 0; y < Hc; y += step) {
+    for (let x = 0; x < Wc; x += step) {
+      if (d[(y * Wc + x) * 4] > 120) out.push([(x - Wc / 2) * sc, -(y - Hc / 2) * sc * 1.02]);
+    }
+  }
+  return out.length ? out : [[0, 0]];
+}
+
+function buildMerryPoints() {
+  const Wc = 1024, Hc = 420;
+  const cv = document.createElement('canvas');
+  cv.width = Wc; cv.height = Hc;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, Wc, Hc);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '700 128px "Times New Roman", Georgia, serif';
+  g.fillText('Merry', Wc / 2, 132);
+  g.font = '700 96px "Times New Roman", Georgia, serif';
+  g.fillText('Christmas', Wc / 2, 268);
+  const d = g.getImageData(0, 0, Wc, Hc).data;
+  const step = 3, out = [], sc = 0.0022;
+  for (let y = 0; y < Hc; y += step) {
+    for (let x = 0; x < Wc; x += step) {
+      if (d[(y * Wc + x) * 4] > 120) out.push([(x - Wc / 2) * sc, -(y - Hc / 2) * sc]);
+    }
+  }
+  return out.length ? out : [[0, 0]];
+}
+
+let santaPool = null, merryPool = null;
+
+function skipIntro() {
+  if (!INTRO.on) return;
+  INTRO.on = false;
+  INTRO.ended = true;
+  INTRO.slideOn = false;
+  setShape('tree', true);
+  setChrome(true);
+}
+
+function setChrome(on) {
+  document.body.classList.toggle('intro', !on);
+}
+
 const bless = { on: false, text: '', pool: null, offsetY: 0 };
 let orbSpots = null;
 let photoImgs = [];
@@ -358,6 +538,7 @@ function releaseRandom(forceIndex) {
   bless.offsetY = -(0.46 + hh / 2);
   bless.on = true;
   photoShow.featured = i;
+  photoShow.pinned = true;
   photoShow.featT = 0;
   setShape('bless', false);
   if (typeof addRipple === 'function') {
@@ -367,6 +548,7 @@ function releaseRandom(forceIndex) {
 
 function hideBless() {
   if (photoShow.featured < 0 && !bless.on) return;
+  photoShow.pinned = false;
   bless.on = false;
   bless.offsetY = 0;
   photoShow.featured = -1;
@@ -416,8 +598,33 @@ function drawTopStar(cx, cy, baseScale, cyaw, syaw, cpit, spit, t) {
 function drawPhotos(dt) {
   loadPhotos();
   photoShow.t += dt;
+  // 张开手：把最靠近画面中心的小球慢慢放大，看清上面的照片
+  let spreadK = 0;
+  if (handFresh && !photoShow.pinned) {
+    spreadK = Math.max(0, Math.min(1, (smooth.spread - 1.06) / 0.30));
+    if (spreadK > 0.05) {
+      let best = -1, bd = 1e9;
+      for (let k = 0; k < n; k++) {
+        const w = inTree ? spots[k].tree : (inNeb ? spots[k].neb : null);
+        if (!w) continue;
+        const x1 = w[0] * cyaw + w[2] * syaw;
+        const z1 = -w[0] * syaw + w[2] * cyaw;
+        const y2 = w[1] * cpit - z1 * spit;
+        const z2 = w[1] * spit + z1 * cpit;
+        const kk = fov / Math.max(0.4, fov + z2 * 0.9);
+        const px = cx + x1 * baseScale * kk;
+        const py = cy - y2 * baseScale * kk;
+        const dd = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+        if (dd < bd) { bd = dd; best = k; }
+      }
+      photoShow.featured = best;
+    }
+  }
+  if (!handFresh && !photoShow.pinned) photoShow.featured = -1;
+
   const featTarget = photoShow.featured >= 0 ? 1 : 0;
-  photoShow.featT += (featTarget - photoShow.featT) * Math.min(1, dt * 5);
+  const featSpeed = photoShow.pinned ? 5 : 2.4;
+  photoShow.featT += (featTarget - photoShow.featT) * Math.min(1, dt * featSpeed);
 
   const shapeName = SHAPES[shapeIndex % SHAPES.length] || 'tree';
   const inTree = shapeName === 'tree';
@@ -432,7 +639,6 @@ function drawPhotos(dt) {
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
   const cpit = Math.cos(pitch), spit = Math.sin(pitch);
 
-  if (inTree) drawTopStar(cx, cy, baseScale, cyaw, syaw, cpit, spit, photoShow.t);
 
   photoShow.screen = new Array(n);
 
@@ -453,8 +659,8 @@ function drawPhotos(dt) {
     let sx = cx + x1 * baseScale * k2;
     let sy = cy - (y2 + bob) * baseScale * k2;
 
-    let rad = m * (inNeb ? 0.023 : 0.021) * k2 * (0.85 + 0.15 * Math.sin(photoShow.t + sp.ph));
-    let alpha = (inNeb ? 0.5 : 0.62) * (0.6 + 0.4 * Math.min(1, k2 / 1.3));
+    let rad = m * (inNeb ? 0.014 : 0.012) * k2 * (0.85 + 0.15 * Math.sin(photoShow.t + sp.ph));
+    let alpha = (inNeb ? 0.42 : 0.66) * (0.6 + 0.4 * Math.min(1, k2 / 1.3));
 
     const featT = photoShow.featT;
     if (photoShow.featured >= 0 && featT > 0.001) {
@@ -499,7 +705,7 @@ function drawPhotos(dt) {
     }
     // 盖一层暗色：看得出是个特别的小球，但看不清内容
     if (photoShow.featured !== i) {
-      ctx.fillStyle = 'rgba(6,10,20,' + (inNeb ? 0.60 : 0.70) + ')';
+      ctx.fillStyle = 'rgba(6,10,20,' + (inNeb ? 0.66 : 0.74) + ')';
       ctx.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
     }
     ctx.restore();
@@ -516,6 +722,7 @@ function drawPhotos(dt) {
 }
 
 function nextShape() {
+  if (INTRO.on) { skipIntro(); return; }
   hideBless();
   const now = performance.now();
   if (now - lastShapeAt < 700) return;
@@ -527,6 +734,7 @@ function nextShape() {
 
 /* ---------------- 初始化 ---------------- */
 function init() {
+  setChrome(false);
   spriteWarm = makeSprite('255,247,232');
   (function () {
     const c = document.createElement('canvas');
@@ -603,6 +811,7 @@ canvas.addEventListener('click', (e) => {
   const now = performance.now();
   if (now - lastTap < 260) return;
   lastTap = now;
+  if (INTRO.on) { skipIntro(); return; }
   const hit = hitOrb(e.clientX, e.clientY);
   if (hit >= 0) {
     if (photoShow.featured === hit) { hideBless(); return; }
@@ -750,7 +959,7 @@ function applyHand(res) {
   if (pinchRatio < 0.62 && now - lastPinchAt > 900 && !pinchLatch) {
     pinchLatch = true;
     lastPinchAt = now;
-    releaseRandom();
+    if (INTRO.on) { skipIntro(); } else { releaseRandom(); }
   } else if (pinchRatio > 0.95) {
     pinchLatch = false;
   }
@@ -798,6 +1007,34 @@ function draw(now) {
 
   if (morph < 1) { morph += dt / MORPH_DUR; if (morph > 1) morph = 1; }
 
+  // 开场动画推进
+  if (INTRO.on) {
+    if (!window.__freezeIntro) INTRO.t += dt;
+    let acc = 0, idx = 0;
+    for (; idx < INTRO_STEPS.length; idx++) {
+      if (INTRO.t < acc + INTRO_STEPS[idx].dur) break;
+      acc += INTRO_STEPS[idx].dur;
+    }
+    if (idx >= INTRO_STEPS.length) {
+      INTRO.on = false;
+      INTRO.ended = true;
+      INTRO.slideOn = false;
+      setShape('tree', false);
+      setChrome(true);
+    } else if (idx !== INTRO.stage) {
+      INTRO.stage = idx;
+      const st = INTRO_STEPS[idx];
+      INTRO.slideOn = !!st.slide;
+      INTRO.slide = 0;
+      if (!st.slide) setShape(st.name, window.__fastIntro === true);
+      else {
+        if (window.__fastIntro) setShape(st.name, true);
+        burstImpulse();
+      }
+    }
+    if (INTRO.slideOn) INTRO.slide += dt * 0.85;
+  }
+
   // 背景
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#04070f');
@@ -844,6 +1081,7 @@ function draw(now) {
       x += Math.sin(sec * 0.9 + s.ph) * 0.005;
       y += Math.cos(sec * 1.1 + s.ph * 1.3) * 0.005;
     }
+    if (INTRO.slideOn) x += INTRO.slide;
 
     for (let k = 0; k < ripples.length; k++) {
       const rp = ripples[k];
@@ -915,7 +1153,7 @@ function draw(now) {
   // 照片层：藏在树与星云里
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
-  try { drawPhotos(dt); } catch (e) { if (!window.__pe) { window.__pe = 1; hintEl.textContent = 'photoErr: ' + e.message; } }
+  if (!INTRO.on) { try { drawPhotos(dt); } catch (e) { if (!window.__pe) { window.__pe = 1; hintEl.textContent = 'photoErr: ' + e.message; } } }
 
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
@@ -942,6 +1180,12 @@ if (initial && SHAPES.indexOf(initial) >= 0) {
   shapeIndex = SHAPES.indexOf(initial);
   setShape(initial, true);
 }
+
+// 调试：?it=3.0 跳到开场第 3 秒；?skip=1 直接跳过开场；?im=1 形态立即到位
+window.__fastIntro = qs.get('im') === '1';
+if (qs.get('it') !== null) { INTRO.t = parseFloat(qs.get('it')) || 0; }
+if (qs.get('freeze') === '1') { window.__freezeIntro = true; setChrome(false); }
+if (qs.get('skip') === '1') { setTimeout(function () { skipIntro(); }, 200); }
 if (qs.get('feature') !== null) {
   setTimeout(function () {
     releaseRandom(parseInt(qs.get('feature'), 10) || 0);
