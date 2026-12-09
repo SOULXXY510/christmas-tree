@@ -635,7 +635,6 @@ function drawPhotos(dt) {
   const spots = orbTable();
 
   const cx = W / 2, cy = H * 0.40;
-  const nowT = performance.now() / 1000;
   const baseScale = Math.min(W, H) * 0.315;
   const fov = 3.2;
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
@@ -1046,6 +1045,7 @@ function draw(now) {
   ctx.fillRect(0, 0, W, H);
 
   const cx = W / 2, cy = H * 0.40;
+  const nowT = performance.now() / 1000;
   const zoom = handFresh ? smooth.spread : 1;
   const baseScale = Math.min(W, H) * 0.315 * zoom;
   const fov = 3.2;
