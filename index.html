@@ -152,36 +152,31 @@ const rand = (a, b) => a + Math.random() * (b - a);
 /* ---------------- 形态 ---------------- */
 function shapeTree(i) {
   const roll = i % 64;
-  // ① 树顶的星星，用粒子拼（不再画实心五角星）
+
+  // ① 缠绕的丝带（双股）
   if (roll < 4) {
-    const k = i % 5;
-    const ang = -Math.PI / 2 + (k * Math.PI * 2) / 5 + rand(-0.05, 0.05);
-    const rr = (k % 2 === 0 ? 0.085 : 0.034) * (0.7 + 0.3 * Math.random());
-    return [Math.cos(ang) * rr, 0.80 + Math.sin(ang) * rr, rand(-0.02, 0.02)];
-  }
-  // ② 缠着树身往下绕的丝带
-  if (roll < 14) {
     let t = Math.pow(Math.random(), 0.9);
     if (t > 1) t = 1;
-    const band = (i % 2) * 0.045;            // 丝带宽度
+    const band = (i % 2) * 0.05;
     const radius = (1 - t) * 0.88 + band;
-    const ang = t * Math.PI * 2 * 3.2 + rand(-0.35, 0.35);
-    return [Math.cos(ang) * radius, (t - 0.5) * 1.56 + rand(-0.015, 0.015), Math.sin(ang) * radius];
+    const ang = t * Math.PI * 2 * 3.2 + rand(-0.30, 0.30);
+    return [Math.cos(ang) * radius, (t - 0.5) * 1.40 + rand(-0.015, 0.015), Math.sin(ang) * radius];
   }
-  // ③ 锥体主体
-  let t = Math.pow(Math.random(), 1.05);
-  if (t > 1) t = 1;
-  const radius = (1 - t) * 0.84;
-  const onSpiral = (i % 10) < 6;
-  const lane = i % 3;
-  if (onSpiral) {
-    const ang = t * Math.PI * 2 * 8.5 + lane * (Math.PI * 2 / 3) + rand(-0.12, 0.12);
-    const r = radius * rand(0.94, 1.02);
-    return [Math.cos(ang) * r, (t - 0.5) * 1.52, Math.sin(ang) * r];
-  }
-  const ang = rand(0, Math.PI * 2);
-  const r = radius * (0.66 + 0.34 * Math.sqrt(Math.random()));
-  return [Math.cos(ang) * r, (t - 0.5) * 1.52 + rand(-0.02, 0.02), Math.sin(ang) * r];
+
+  // ② 5 层喇叭裙：每层下沿外扩，层与层之间留出能看清的台阶
+  let t = Math.pow(Math.random(), 1.0);
+  if (t >= 1) t = 0.999;
+  const LAYERS = 5;
+  const u = t * LAYERS;
+  const layer = Math.floor(u);
+  const v = u - layer;
+  const Rcone = (1 - t) * 0.82;
+  let radius = Rcone * (0.66 + 0.34 * Math.pow(v, 0.60));
+  if (v > 0.88) radius = Rcone * 1.05;
+  const y = (t - 0.5) * 1.40 + rand(-0.015, 0.015);
+  const aAng = rand(0, Math.PI * 2);
+  const jr = rand(0.95, 1.0);
+  return [Math.cos(aAng) * radius * jr, y, Math.sin(aAng) * radius * jr];
 }
 
 function shapeFlower() {
@@ -581,6 +576,7 @@ function drawTopStar(cx, cy, baseScale, cyaw, syaw, cpit, spit, t) {
   ctx.arc(sx, sy, R * 4.2, 0, Math.PI * 2);
   ctx.fill();
 
+  if (false) {
   ctx.fillStyle = 'rgba(255,246,214,' + (0.90 + wob * 0.10) + ')';
   ctx.beginPath();
   for (let k = 0; k < 10; k++) {
@@ -592,7 +588,82 @@ function drawTopStar(cx, cy, baseScale, cyaw, syaw, cpit, spit, t) {
   }
   ctx.closePath();
   ctx.fill();
+  }
   ctx.restore();
+}
+
+/* 粒子星星：一颗由粒子构成的五角星 + 环绕的光点 */
+let starCloud = null, starRing = null;
+function buildStarCloud() {
+  const N = 150, R = 0.125;
+  starCloud = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    const th = rand(0, Math.PI * 2);
+    // 五角星的极坐标轮廓：五个尖
+    const lobe = Math.pow(Math.abs(Math.cos(2.5 * (th - Math.PI / 2))), 3.0);
+    const rEdge = R * (0.40 + 0.60 * lobe);
+    const rr = rEdge * Math.sqrt(Math.random());
+    starCloud[i * 4] = Math.cos(th) * rr;
+    starCloud[i * 4 + 1] = Math.sin(th) * rr;
+    starCloud[i * 4 + 2] = rand(-0.02, 0.02);
+    starCloud[i * 4 + 3] = rand(0, Math.PI * 2);
+  }
+  const M = 64;
+  starRing = new Float32Array(M * 4);
+  for (let i = 0; i < M; i++) {
+    const a = (i / M) * Math.PI * 2 + rand(-0.05, 0.05);
+    const rr = 0.205 + rand(-0.015, 0.020);
+    starRing[i * 4] = Math.cos(a) * rr;
+    starRing[i * 4 + 1] = Math.sin(a * 3) * 0.010 + rand(-0.004, 0.004);
+    starRing[i * 4 + 2] = Math.sin(a) * rr;
+    starRing[i * 4 + 3] = rand(0, Math.PI * 2);
+  }
+}
+
+function drawStarCloud(cx, cy, baseScale, cyaw, syaw, cpit, spit, t) {
+  if (!starCloud) buildStarCloud();
+  const spin = t * 0.55, spin2 = t * 1.15;
+  const cs = Math.cos(spin), sn = Math.sin(spin);
+  const cs2 = Math.cos(spin2), sn2 = Math.sin(spin2);
+
+  ctx.globalCompositeOperation = 'lighter';
+  for (let pass = 0; pass < 2; pass++) {
+    const arr = pass === 0 ? starCloud : starRing;
+    const n = arr.length / 4;
+    for (let i = 0; i < n; i++) {
+      let x = arr[i * 4], y = arr[i * 4 + 1], z = arr[i * 4 + 2];
+      const ph = arr[i * 4 + 3];
+      if (pass === 0) {           // 星星本体缓慢自转
+        const nx = x * cs - z * sn;
+        const nz = x * sn + z * cs;
+        x = nx; z = nz;
+      } else {                    // 光环快速环绕
+        const nx = x * cs2 - z * sn2;
+        const nz = x * sn2 + z * cs2;
+        x = nx; z = nz;
+      }
+      const wx = x, wy = 0.88 + y, wz = z;
+      const x1 = wx * cyaw + wz * syaw;
+      const z1 = -wx * syaw + wz * cyaw;
+      const y2 = wy * cpit - z1 * spit;
+      const z2 = wy * spit + z1 * cpit;
+      const depth = 3.2 + z2 * 0.9;
+      const k2 = 3.2 / Math.max(0.4, depth);
+      const sx = cx + x1 * baseScale * k2;
+      const sy = cy - y2 * baseScale * k2;
+      const tw = 0.55 + 0.45 * Math.sin(t * 2.6 + ph * 3.1);
+      const sz = (pass === 0 ? 2.8 : 2.6) * k2 * (0.7 + 0.5 * tw);
+      ctx.globalAlpha = (pass === 0 ? 0.95 : 0.7) * (0.55 + 0.45 * tw);
+      const sp = pass === 0 ? spriteDot : spriteWarm;
+      ctx.drawImage(sp, sx - sz, sy - sz, sz * 2, sz * 2);
+      if (pass === 1) {
+        ctx.globalAlpha *= 0.35;
+        ctx.drawImage(spriteDot, sx - sz * 1.6, sy - sz * 1.6, sz * 3.2, sz * 3.2);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 /* 每帧画照片：树上是装饰球，星云里是暗球 */
@@ -1047,7 +1118,7 @@ function draw(now) {
   const cx = W / 2, cy = H * 0.40;
   const nowT = performance.now() / 1000;
   const zoom = handFresh ? smooth.spread : 1;
-  const baseScale = Math.min(W, H) * 0.315 * zoom;
+  const baseScale = Math.min(W, H) * 0.345 * zoom;
   const fov = 3.2;
 
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
@@ -1055,7 +1126,7 @@ function draw(now) {
 
   // 树顶那颗星（只在圣诞树形态、开场结束后出现）
   if (INTRO.ended && SHAPES[shapeIndex] === 'tree' && !bless.on) {
-    drawTopStar(cx, cy, baseScale, cyaw, syaw, cpit, spit, nowT);
+    drawStarCloud(cx, cy, baseScale, cyaw, syaw, cpit, spit, nowT);
   }
 
   // 手的屏幕坐标（用于搅动粒子）
