@@ -393,8 +393,8 @@ function buildSantaPoints() {
   g.stroke();
 
   const d = g.getImageData(0, 0, Wc, Hc).data;
-  const step = 3, out = [];
-  const sc = 2.5 / Wc;
+  const step = 2, out = [];
+  const sc = 2.2 / Wc;
   for (let y = 0; y < Hc; y += step) {
     for (let x = 0; x < Wc; x += step) {
       if (d[(y * Wc + x) * 4] > 120) out.push([(x - Wc / 2) * sc, -(y - Hc / 2) * sc * 1.02]);
@@ -1115,7 +1115,7 @@ function draw(now) {
         burstImpulse();
       }
     }
-    if (INTRO.slideOn) INTRO.slide += dt * 0.85;
+    if (INTRO.slideOn) INTRO.slide = Math.min(1, INTRO.slide + dt / 1.6);
   }
 
   // 背景
@@ -1134,6 +1134,30 @@ function draw(now) {
 
   const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
   const cpit = Math.cos(pitch), spit = Math.sin(pitch);
+
+  // 雪橇拖尾星尘
+  if (INTRO.slideOn) {
+    const p = INTRO.slide;
+    const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const headX = -2.55 + e * 5.10;
+    const headY = Math.sin(p * 26) * 0.045;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 30; k++) {
+      const kk = k / 30;
+      const wx = headX - kk * 1.05;
+      const wy = headY + Math.sin(p * 26 - kk * 3.2) * 0.05 - kk * 0.05;
+      const x1 = wx * cyaw, z1 = -wx * syaw;
+      const y2 = wy * cpit - z1 * spit, z2 = wy * spit + z1 * cpit;
+      const k2 = fov / Math.max(0.4, fov + z2 * 0.9);
+      const sx = cx + x1 * baseScale * k2;
+      const sy = cy - y2 * baseScale * k2;
+      const r = (1 - kk) * 3.2 + 0.6;
+      ctx.globalAlpha = Math.pow(1 - kk, 1.4) * 0.85;
+      ctx.drawImage(spriteDot, sx - r * 2, sy - r * 2, r * 4, r * 4);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
 
   // 开场：一颗拖着长尾的流星从左上斜插进来
   if (INTRO.on && INTRO.t < 1.5) {
@@ -1190,7 +1214,17 @@ function draw(now) {
       x += Math.sin(sec * 0.9 + s.ph) * 0.005;
       y += Math.cos(sec * 1.1 + s.ph * 1.3) * 0.005;
     }
-    if (INTRO.slideOn) x += INTRO.slide;
+    if (INTRO.slideOn) {
+      const p = INTRO.slide;
+      const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      x += -2.55 + e * 5.10;                       // 从左边飞到右边
+      const bob = Math.sin(p * 14) * 0.035;        // 上下起伏
+      y += bob;
+      const tilt = Math.cos(p * 14) * 0.030;       // 轻微摇摆
+      const nx = x * Math.cos(tilt) - y * Math.sin(tilt);
+      const ny = x * Math.sin(tilt) + y * Math.cos(tilt);
+      x = nx; y = ny;
+    }
 
     for (let k = 0; k < ripples.length; k++) {
       const rp = ripples[k];
