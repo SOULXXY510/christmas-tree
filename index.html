@@ -499,7 +499,7 @@ function drawPhotos(dt) {
     }
     // 盖一层暗色：看得出是个特别的小球，但看不清内容
     if (photoShow.featured !== i) {
-      ctx.fillStyle = 'rgba(6,10,20,' + (inNeb ? 0.55 : 0.42) + ')';
+      ctx.fillStyle = 'rgba(6,10,20,' + (inNeb ? 0.60 : 0.70) + ')';
       ctx.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
     }
     ctx.restore();
